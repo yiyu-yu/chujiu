@@ -1,0 +1,10 @@
+{
+  "id": "memory-core",
+  "name": "长期记忆内核",
+  "version": "0.3.0",
+  "apiVersion": 1,
+  "entry": "index.cjs",
+  "description": "纯本地 Markdown + git 自动提交的长期记忆：每轮按查询注入相关记忆页与 boot 块；用户说“记住…”时自动写入。",
+  "required": false,
+  "defaultEnabled": true
+}

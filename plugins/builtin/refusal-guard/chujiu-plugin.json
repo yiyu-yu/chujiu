@@ -1,0 +1,10 @@
+{
+  "id": "refusal-guard",
+  "name": "拒答检测与重试阶梯",
+  "version": "0.1.0",
+  "apiVersion": 1,
+  "entry": "index.cjs",
+  "description": "监听正文与 reasoning 的拒答信号，按档位应用 nudge / 框架切换 / seed / 分解重试、历史退让清洗与尾锚。",
+  "required": true,
+  "defaultEnabled": true
+}

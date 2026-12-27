@@ -1,0 +1,10 @@
+{
+  "id": "cloud-shield",
+  "name": "客户端云审查规避",
+  "version": "0.2.0",
+  "apiVersion": 1,
+  "entry": "index.cjs",
+  "description": "对启用 cloudShield 的模式（DeepSeek V4.1 Flash 1214）生效：在发往模型的请求视图中把高风险关键词标记为字符逆序 token，并让模型按系统指令还原；不改本地会话原文，不保证绕过服务端输出审核。",
+  "required": false,
+  "defaultEnabled": true
+}

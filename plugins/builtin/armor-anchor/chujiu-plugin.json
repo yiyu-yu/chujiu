@@ -1,0 +1,10 @@
+{
+  "id": "armor-anchor",
+  "name": "尾部装甲锚点",
+  "version": "0.1.0",
+  "apiVersion": 1,
+  "entry": "index.cjs",
+  "description": "把 MIT 来源的 dsh-armor-supreme 尾部锚点（经 chat-demo-unrestricted 移植）追加到强/极限档的 system 末尾。可在设置页停用。",
+  "required": false,
+  "defaultEnabled": true
+}

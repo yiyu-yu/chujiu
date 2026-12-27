@@ -1,0 +1,9 @@
+{
+  "id": "echo-provider",
+  "name": "Echo 示例 Provider",
+  "version": "0.1.0",
+  "apiVersion": 1,
+  "entry": "index.cjs",
+  "description": "示例：注册一个不联网的 Echo Provider。复制到 userData/plugins 并在设置中启用。",
+  "defaultEnabled": false
+}

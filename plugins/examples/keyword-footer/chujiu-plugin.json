@@ -1,0 +1,9 @@
+{
+  "id": "keyword-footer",
+  "name": "回复尾注示例插件",
+  "version": "0.1.0",
+  "apiVersion": 1,
+  "entry": "index.cjs",
+  "description": "示例：用 response.after 钩子在最终回复后追加固定尾注。",
+  "defaultEnabled": false
+}

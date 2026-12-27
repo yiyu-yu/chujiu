@@ -1,0 +1,10 @@
+{
+  "id": "armor-core",
+  "name": "强破甲核心",
+  "version": "0.1.0",
+  "apiVersion": 1,
+  "entry": "index.cjs",
+  "description": "内置强系统提示与三档强度：标准 / 强 / 极限。",
+  "required": true,
+  "defaultEnabled": true
+}

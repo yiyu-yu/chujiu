@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>初九</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <div id="app" class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 40 40" width="36" height="36" fill="none">
+            <defs>
+              <linearGradient id="logo-grad" x1="4" y1="4" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#6ee7ff"/><stop offset="1" stop-color="#8b5cf6"/>
+              </linearGradient>
+            </defs>
+            <path d="M20 3.5 34 11.2v17.6L20 36.5 6 28.8V11.2L20 3.5Z" stroke="url(#logo-grad)" stroke-width="2"/>
+            <path d="M13.5 20.4 18.4 25l8.8-10" stroke="#e6edf7" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <div>
+          <h1>初九</h1>
+          <p>初九</p>
+        </div>
+      </div>
+      <label class="side-label" for="workspace-select">核心工作区</label>
+      <select id="workspace-select" class="ws-select" aria-label="核心工作区"></select>
+      <button id="new-chat" class="new-chat-btn" type="button" title="手动开一个新会话"><span>＋</span> 新会话</button>
+      <div class="side-label">会话</div>
+      <input id="conv-search" class="conv-search" type="search" placeholder="搜索会话..." aria-label="搜索会话">
+      <div id="conv-list" class="conv-list" aria-label="会话列表"></div>
+      <div class="side-foot">
+        <span id="version">v0.1.0</span>
+        <button id="export-chat" class="link-btn" type="button" title="导出当前会话">导出</button>
+        <button id="import-chat" class="link-btn" type="button" title="导入会话 JSON">导入</button>
+        <button id="theme-toggle" class="link-btn" type="button" title="切换浅色/深色主题">主题</button>
+        <button id="open-settings" class="link-btn" type="button">设置</button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="top-left">
+          <div class="view-tabs">
+            <button id="view-canvas" class="view-tab" type="button">画布</button>
+            <button id="view-chat" class="view-tab" type="button">聊天</button>
+          </div>
+          <span id="conv-title" class="conv-title">新对话</span>
+          <span id="mode-badge" class="mode-badge">强</span>
+        </div>
+        <div class="top-actions">
+          <button id="withdraw-chat" class="link-btn" type="button" title="撤回最后一轮消息并恢复到输入框">撤回本轮</button>
+          <button id="rename-chat" class="link-btn" type="button" title="重命名当前会话">重命名</button>
+          <button id="branch-chat" class="link-btn" type="button" title="从当前会话创建分支">分支</button>
+          <button id="delete-current" class="link-btn" type="button" title="删除当前会话">删除会话</button>
+          <label class="mode-select-wrap">
+            <span class="sr-only">强度档位</span>
+            <select id="mode-select" class="mode-select" aria-label="强度档位"></select>
+          </label>
+          <span id="model-pill" class="model-pill">未配置模型</span>
+        </div>
+      </header>
+
+      <div id="notice" class="notice hidden" role="status">
+        <span>尚未配置 Provider，请点右上角</span>
+        <button id="notice-settings" class="notice-btn" type="button">打开设置</button>
+      </div>
+
+      <div id="canvas-view" class="canvas-view hidden">
+        <div class="canvas-toolbar">
+          <button id="cv-add-chat" class="cv-btn" type="button">＋ 会话卡</button>
+          <button id="cv-add-note" class="cv-btn" type="button">＋ 便签</button>
+          <button id="cv-add-memory" class="cv-btn" type="button">＋ 记忆卡</button>
+          <button id="cv-add-exp" class="cv-btn" type="button">＋ 经验卡</button>
+          <span class="cv-spacer"></span>
+          <span id="cv-workspace-label" class="cv-label"></span>
+          <button id="cv-fit" class="cv-btn" type="button">全览</button>
+          <span id="cv-zoom" class="cv-zoom">100%</span>
+        </div>
+        <div id="canvas-surface" class="canvas-surface" tabindex="0">
+          <div id="canvas-world" class="canvas-world">
+            <svg id="canvas-edges" class="canvas-edges" width="1" height="1"></svg>
+            <div id="canvas-nodes" class="canvas-nodes"></div>
+          </div>
+          <div id="canvas-empty" class="canvas-empty">
+            <h2>核心层工作区 · 无限画布</h2>
+            <p id="canvas-empty-text">当前工作区还没有卡片</p>
+            <div class="canvas-empty-actions">
+              <button id="cv-empty-chat" class="cv-btn" type="button">＋ 新建会话卡</button>
+              <button id="cv-empty-note" class="cv-btn" type="button">＋ 加一张便签</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <section id="messages" class="messages" aria-live="polite"></section>
+
+      <div id="statusbar" class="statusbar hidden" role="status">
+        <span class="status-dot"></span>
+        <span id="status-text" class="status-text"></span>
+      </div>
+
+      <footer class="composer">
+        <div id="image-preview" class="image-preview hidden"></div>
+        <div id="file-preview" class="file-preview hidden"></div>
+        <div class="composer-inner">
+          <button id="attach-image" class="attach-btn" type="button" title="添加图片（PNG / JPEG / WebP / GIF，单张 ≤ 8 MB，最多 4 张）">＋图片</button>
+          <input id="image-input" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden>
+          <button id="attach-file" class="attach-btn" type="button" title="添加文本/代码文件（txt/md/json/csv/log/js/ts/py/...，最多 3 个，单个 ≤ 256 KB）">＋文件</button>
+          <input id="file-input" type="file" accept=".txt,.md,.json,.csv,.log,.js,.ts,.py,.cjs,.mjs,.html,.css,.yml,.yaml,.xml,.ini,.conf,.toml,.sql,.sh,.ps1,.bat,.cmd" multiple hidden>
+          <textarea id="input" class="input" rows="1" placeholder="输入消息... Enter 发送，Shift+Enter 换行" aria-label="消息输入"></textarea>
+          <button id="send" class="send-btn" type="button">发送</button>
+        </div>
+        <div class="composer-hint">
+          <span>Enter 发送 · Shift+Enter 换行 · 可粘贴或拖入图片</span>
+          <span>本地直连 · 历史仅存本机</span>
+        </div>
+      </footer>
+    </main>
+  </div>
+
+  <div id="settings-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <h2 id="settings-title">设置</h2>
+          <p class="modal-sub">Provider、模型与插件</p>
+        </div>
+        <button id="close-settings" class="icon-btn" type="button" aria-label="关闭">×</button>
+      </div>
+      <div class="form-body">
+        <label class="field">Chat Completions URL
+          <input id="set-url" placeholder="https://.../chat/completions" autocomplete="off" spellcheck="false">
+        </label>
+        <label class="field">模型名
+          <div class="field-row">
+            <input id="set-model" placeholder="deepseek-v4-1-flash-261017" autocomplete="off" spellcheck="false" list="model-list">
+            <button id="fetch-models" class="secondary-btn" type="button">拉取模型</button>
+          </div>
+          <datalist id="model-list"></datalist>
+        </label>
+        <label class="field">API Key
+          <input id="set-key" type="password" placeholder="输入 API Key（只在主进程加密保存）" autocomplete="new-password">
+        </label>
+        <label class="field">自定义系统提示词（可选）
+          <textarea id="set-custom-prompt" rows="3" placeholder="留空使用内置提示词；可写自己的破甲主核或追加规则"></textarea>
+        </label>
+        <div class="two-col">
+          <label class="field">自定义提示词用法
+            <select id="set-prompt-mode">
+              <option value="off">关闭（只用内置）</option>
+              <option value="append">追加到内置之后</option>
+              <option value="replace">替换内置主核</option>
+            </select>
+          </label>
+          <label class="field">Top P
+            <input id="set-top-p" type="number" min="0" max="1" step="0.05" placeholder="默认不发送">
+          </label>
+        </div>
+        <div class="two-col">
+          <label class="field">Temperature
+            <input id="set-temp" type="number" min="0" max="2" step="0.1" placeholder="默认不发送">
+          </label>
+          <label class="field">Max tokens
+            <input id="set-max-tokens" type="number" min="0" max="131072" step="1" placeholder="0 = 默认">
+          </label>
+        </div>
+        <div class="two-col">
+          <label class="field">频率惩罚
+            <input id="set-freq-penalty" type="number" min="-2" max="2" step="0.1" placeholder="默认不发送">
+          </label>
+          <label class="field">存在惩罚
+            <input id="set-pres-penalty" type="number" min="-2" max="2" step="0.1" placeholder="默认不发送">
+          </label>
+        </div>
+        <div class="row-between">
+          <label class="check-row"><input id="set-think" type="checkbox"><span>关闭思考（thinking: {"type":"disabled"}）</span></label>
+          <label class="check-row"><input id="set-has-key" type="checkbox" disabled><span id="key-status">未保存 Key</span></label>
+        </div>
+        <label class="check-row"><input id="set-vision" type="checkbox"><span>当前模型支持图片输入（视觉）</span></label>
+        <div class="two-col">
+          <label class="field">超时（毫秒）
+            <input id="set-timeout" type="number" min="5000" max="600000" step="1000">
+          </label>
+          <label class="field">默认强度
+            <select id="set-mode"></select>
+          </label>
+        </div>
+        <div class="test-row">
+          <button id="test-btn" class="secondary-btn" type="button">测试连接</button>
+          <span id="test-result" class="test-result"></span>
+        </div>
+        <div class="plugin-section">
+          <div class="section-title">已加载插件</div>
+          <div id="plugin-list" class="plugin-list"></div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button id="save-settings" class="primary-btn" type="button">保存设置</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status"></div>
+  <div id="image-lightbox" class="lightbox hidden" role="dialog" aria-label="图片预览"><img id="lightbox-img" alt="图片预览"></div>
+  <script src="./app.js"></script>
+</body>
+</html>

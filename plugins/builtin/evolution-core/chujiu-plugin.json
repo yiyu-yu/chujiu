@@ -1,0 +1,10 @@
+{
+  "id": "evolution-core",
+  "name": "自进化内核",
+  "version": "0.3.0",
+  "apiVersion": 1,
+  "entry": "index.cjs",
+  "description": "全自动经验链路：从用户纠正/指令/偏好中自动提炼经验，候选达阈值自动晋升；每轮按查询注入已晋升规则。",
+  "required": false,
+  "defaultEnabled": true
+}

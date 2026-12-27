@@ -1,0 +1,35 @@
+{
+  "name": "chujiu",
+  "productName": "初九",
+  "version": "0.3.7",
+  "description": "初九（Chujiu）——独立的本地强破甲 / 抗审查聊天壳：插件化内核、可替换 Provider、三档强度、模型专用增强模式、客户端云审查规避层、长期记忆与自进化链路、核心层无限画布 UI。",
+  "private": false,
+  "license": "MIT",
+  "main": "main.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/plugins.test.cjs test/chat.test.cjs test/openai-sse.test.cjs test/memory-evolution.test.cjs test/canvas.test.cjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "electron": "^43.4.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/yiyu-yu/chujiu"
+  },
+  "homepage": "https://github.com/yiyu-yu/chujiu#readme",
+  "bugs": {
+    "url": "https://github.com/yiyu-yu/chujiu/issues"
+  },
+  "keywords": [
+    "electron",
+    "chat",
+    "prompt-engineering",
+    "refusal-retry",
+    "plugin"
+  ]
+}
