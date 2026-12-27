@@ -172,3 +172,31 @@ npm test
   - mock 上游收到的 user content 包含 `[附件: note.md]` 与 `hello attachment body`；回复「已收到附件。」正常显示；
   - 主题切换：点击后 `body.light=true`、`localStorage.chujiu-theme='light'`；再点一次恢复 `false/'dark'`。
 - 说明：文件附件仅支持文本/代码扩展名（txt/md/json/csv/log/js/ts/py 等），单个 ≤ 256 KB、最多 3 个；PDF/Word 等二进制文档未支持。流式渲染节流为 50ms 定时批量重绘，冒烟只验证最终渲染，未测长文性能曲线。
+
+
+## v0.3.8（2026-12-27）：修卡死 / 工具调用 / 提示词面板
+
+- 单测：`npm test` → **28/28 pass，exit 0**；新增 `parseSSEStream: finishes on finish_reason even without [DONE] or EOF`、`tool calling: executes built-in tool, feeds result back and returns final answer`。
+- 便携 v0.3.8 exe mock 冒烟（端口 9363，exit 0）：
+  - mock 两次 SSE 响应均不发送 `[DONE]` 且保持连接不关闭：首轮返回 `tool_calls`（`get_current_time`），次轮返回最终文本；
+  - 页面版本 `v0.3.8`；首轮请求 `tools` 含 `get_current_time` / `read_text_file` / `list_directory`；第二轮消息含 assistant `tool_calls` 和 `role:'tool'` 结果（含 `"iso"`）；
+  - 界面最终显示「现在是工具返回的时间。」且完成后发送按钮回到「发送」（busy 已释放，`finished=true`）。
+  - 提示词面板：点击顶栏「提示词」打开；选择「强破甲主核」预设后文本框填入 341 字符、模式自动切为 `replace`；保存后 `settings.json` 的 `promptOverrideMode=replace`、`customSystemPrompt` 长度 341。
+
+
+## v0.3.9（2026-12-27）：提示词面板隐私加固
+
+- 单测：`npm test` → **28/28 pass，exit 0**；Store 测试新增自定义提示词加密落盘、读取解密、清 API Key 后提示词仍保留。
+- 便携 v0.3.9 exe 冒烟（端口 9364，exit 0）：
+  - 页面版本 `v0.3.9`；打开提示词面板输入 `SECRET_PROMPT_XYZ_123`，模式 replace，保存后 `settings.json` 与 `secrets.json` 均不含明文（`settingsHasPlain=false`、`secretsHasPlain=false`），`settings.json` 的 `customSystemPrompt` 为空、`secrets.json` 含 `customPrompt` 字段；
+  - 重开面板：`#pm-text` 带 `masked` 类，切换按钮显示「显示」；点击后 `masked=false`、按钮变「隐藏」；
+  - 点「清空自定义提示词」后：文本框为空、模式 `off`、未打码，`settings.json` 的 `promptOverrideMode=off`、`customSystemPrompt` 为空。
+
+
+## v0.4.0（2026-12-27）：设置弹窗提示词入口合并
+
+- 单测：`npm test` → **28/28 pass，exit 0**。
+- 便携 v0.4.0 exe 冒烟（端口 9365，exit 0）：
+  - 页面版本 `v0.4.0`；打开设置：`set-custom-prompt` / `set-prompt-mode` 均不存在，状态显示「未配置」，有「打开提示词面板」按钮；
+  - 点按钮：设置弹窗隐藏、提示词面板显示；输入 `SECRET_040_PROMPT`、模式 replace、保存后重开设置，状态显示「已配置（替换内置，safeStorage 加密）」；
+  - 改 Top P=0.8 并保存设置后：`settings.topP=0.8`、`promptOverrideMode=replace`、`customSystemPrompt=""`、`secrets.json` 含 `customPrompt` 且不含明文；重开提示词面板能解密出 `SECRET_040_PROMPT` 且 `masked=true`。

@@ -9,7 +9,7 @@
     notice: $('notice'), noticeSettings: $('notice-settings'), messages: $('messages'), statusbar: $('statusbar'), statusText: $('status-text'),
     input: $('input'), send: $('send'), modal: $('settings-modal'), closeSettings: $('close-settings'), saveSettings: $('save-settings'),
     setUrl: $('set-url'), setModel: $('set-model'), setKey: $('set-key'), setThink: $('set-think'), setHasKey: $('set-has-key'), keyStatus: $('key-status'),
-    setCustomPrompt: $('set-custom-prompt'), setPromptMode: $('set-prompt-mode'), setTopP: $('set-top-p'), setFreqPenalty: $('set-freq-penalty'), setPresPenalty: $('set-pres-penalty'),
+    promptConfigStatus: $('prompt-config-status'), openPromptFromSettings: $('open-prompt-from-settings'), setTopP: $('set-top-p'), setFreqPenalty: $('set-freq-penalty'), setPresPenalty: $('set-pres-penalty'),
     setTimeout: $('set-timeout'), setMode: $('set-mode'), testBtn: $('test-btn'), testResult: $('test-result'), pluginList: $('plugin-list'), toast: $('toast'),
     workspaceSelect: $('workspace-select'), viewCanvas: $('view-canvas'), viewChat: $('view-chat'),
     canvasView: $('canvas-view'), canvasSurface: $('canvas-surface'), canvasWorld: $('canvas-world'), canvasNodes: $('canvas-nodes'), canvasEdges: $('canvas-edges'),
@@ -19,14 +19,15 @@
     attachImage: $('attach-image'), imageInput: $('image-input'), imagePreview: $('image-preview'),
     attachFile: $('attach-file'), fileInput: $('file-input'), filePreview: $('file-preview'), themeToggle: $('theme-toggle'),
     convSearch: $('conv-search'), renameChat: $('rename-chat'), exportChat: $('export-chat'), importChat: $('import-chat'),
-    setTemp: $('set-temp'), setMaxTokens: $('set-max-tokens'), setVision: $('set-vision'), fetchModels: $('fetch-models'), modelList: $('model-list'),
+    setTemp: $('set-temp'), setMaxTokens: $('set-max-tokens'), setVision: $('set-vision'), setTools: $('set-tools'), fetchModels: $('fetch-models'), modelList: $('model-list'),
+    promptOpen: $('prompt-panel-open'), promptModal: $('prompt-modal'), closePrompt: $('close-prompt'), pmMode: $('pm-mode'), pmPreset: $('pm-preset'), pmText: $('pm-text'), pmSave: $('pm-save'), pmToggleMask: $('pm-toggle-mask'), pmClear: $('pm-clear'),
     lightbox: $('image-lightbox'), lightboxImg: $('lightbox-img'),
   };
 
   const state = {
     app: null, conversations: [], allConversations: [], current: null, busy: false, activeRequest: null, streaming: null, toastTimer: null, statusTimer: null,
     view: 'canvas', workspaceId: 'assistant', workspaces: [], canvas: null, canvasSelected: null,
-    convCache: {}, memoryCache: {}, evoCache: [], canvasSaveTimer: null, pendingImages: [], pendingFiles: [], searchQuery: '',
+    convCache: {}, memoryCache: {}, evoCache: [], canvasSaveTimer: null, pendingImages: [], pendingFiles: [], searchQuery: '', promptPresets: null, promptMasked: false,
   };
   const STAGE_LABEL = { nudge: '提示重试', frame: '框架切换', seed: '续写引导', decompose: '分解交付', 'decompose-hard': '强交付' };
   const MAX_IMAGES = 4;
@@ -955,6 +956,10 @@
         resetStreamingForRetry();
         showStatus('检测到拒答，第 ' + ev.attempt + '/' + ev.maxRetries + ' 次重试（' + (STAGE_LABEL[ev.stage] || ev.stage || '提示重试') + '）', 'retry');
         break;
+      case 'tool':
+        if (ev.status === 'running') showStatus('正在调用工具：' + (ev.name || '') + '…');
+        else if (ev.status === 'done') showStatus('工具完成：' + (ev.name || ''));
+        break;
       case 'delta':
         appendStreamingDelta(ev);
         break;
@@ -997,8 +1002,47 @@
   }
 
   async function stopGeneration() {
-    if (!state.activeRequest) return;
-    try { await api.stopRequest(state.activeRequest); } catch (error) { showToast(String(error?.message || error), true); }
+    try { await api.stopRequest(state.activeRequest || '*'); } catch (error) { showToast(String(error?.message || error), true); }
+  }
+
+  function applyPromptMask() {
+    if (!els.pmText || !els.pmToggleMask) return;
+    els.pmText.classList.toggle('masked', !!state.promptMasked);
+    els.pmToggleMask.textContent = state.promptMasked ? '显示' : '隐藏';
+  }
+  async function openPromptPanel() {
+    const s = state.app?.settings || {};
+    els.pmMode.value = s.promptOverrideMode || 'off';
+    els.pmText.value = s.customSystemPrompt || '';
+    els.pmPreset.value = '';
+    state.promptMasked = Boolean((s.customSystemPrompt || '').trim());
+    applyPromptMask();
+    if (!state.promptPresets) {
+      try { state.promptPresets = await api.listPrompts(); } catch { state.promptPresets = {}; }
+    }
+    els.promptModal.classList.remove('hidden');
+  }
+  function closePromptPanel() { els.promptModal?.classList.add('hidden'); }
+  async function clearPromptPanel() {
+    els.pmText.value = '';
+    els.pmMode.value = 'off';
+    els.pmPreset.value = '';
+    state.promptMasked = false;
+    applyPromptMask();
+    await savePromptPanel();
+  }
+  async function savePromptPanel() {
+    const customSystemPrompt = els.pmText.value;
+    const promptOverrideMode = els.pmMode.value;
+    if (promptOverrideMode !== 'off' && !customSystemPrompt.trim()) { showToast('自定义提示词为空；可把用法改为“只用内置主核”', true); return; }
+    els.pmSave.disabled = true;
+    try {
+      const next = await api.saveSettings({ customSystemPrompt, promptOverrideMode });
+      state.app = next;
+      closePromptPanel();
+      showToast('提示词已保存并生效');
+    } catch (error) { showToast('保存失败：' + String(error?.message || error), true); }
+    finally { els.pmSave.disabled = false; }
   }
 
   function openSettings() {
@@ -1010,14 +1054,17 @@
     els.setHasKey.checked = !!s.hasKey;
     els.keyStatus.textContent = s.hasKey ? (s.envOverride ? '已由环境变量提供' : '已加密保存') : '未保存 Key';
     els.setThink.checked = s.disableThinking !== false;
-    els.setCustomPrompt.value = s.customSystemPrompt || '';
-    els.setPromptMode.value = s.promptOverrideMode || 'off';
+    const hasCustomPrompt = Boolean((s.customSystemPrompt || '').trim());
+    const promptModeLabel = s.promptOverrideMode === 'replace' ? '替换内置' : (s.promptOverrideMode === 'append' ? '追加到内置' : '未启用');
+    els.promptConfigStatus.textContent = hasCustomPrompt ? ('已配置（' + promptModeLabel + '，safeStorage 加密）') : '未配置';
+    els.promptConfigStatus.className = 'prompt-config-status' + (hasCustomPrompt ? ' configured' : '');
     els.setTopP.value = s.topP === null || s.topP === undefined ? '' : s.topP;
     els.setFreqPenalty.value = s.frequencyPenalty === null || s.frequencyPenalty === undefined ? '' : s.frequencyPenalty;
     els.setPresPenalty.value = s.presencePenalty === null || s.presencePenalty === undefined ? '' : s.presencePenalty;
     els.setTemp.value = s.temperature === null || s.temperature === undefined ? '' : s.temperature;
     els.setMaxTokens.value = s.maxTokens || '';
     els.setVision.checked = s.visionCapable !== false;
+    els.setTools.checked = s.toolsEnabled !== false;
     if (els.modelList) els.modelList.innerHTML = '';
     els.setTimeout.value = s.timeoutMs || 120000;
     els.setMode.value = s.modeId || 'strong';
@@ -1069,12 +1116,11 @@
     const patch = {
       url: els.setUrl.value.trim(), model: els.setModel.value.trim(), disableThinking: els.setThink.checked,
       timeoutMs: Number(els.setTimeout.value) || 120000, modeId: els.setMode.value,
-      customSystemPrompt: els.setCustomPrompt.value,
-      promptOverrideMode: els.setPromptMode.value,
       topP: nullableNumber(els.setTopP.value),
       temperature: nullableNumber(els.setTemp.value),
       maxTokens: Number(els.setMaxTokens.value) || 0,
       visionCapable: els.setVision.checked,
+      toolsEnabled: els.setTools.checked,
       frequencyPenalty: nullableNumber(els.setFreqPenalty.value),
       presencePenalty: nullableNumber(els.setPresPenalty.value),
     };
@@ -1448,6 +1494,13 @@
     els.deleteCurrent.addEventListener('click', () => requestDeleteConversation(state.current?.id));
     els.withdrawChat.addEventListener('click', () => withdrawLastTurn());
     els.renameChat?.addEventListener('click', renameCurrentConversation);
+    els.promptOpen?.addEventListener('click', openPromptPanel);
+    els.closePrompt?.addEventListener('click', closePromptPanel);
+    els.openPromptFromSettings?.addEventListener('click', () => { closeSettings(); openPromptPanel(); });
+    els.pmSave?.addEventListener('click', savePromptPanel);
+    els.pmPreset?.addEventListener('change', () => { const key = els.pmPreset.value; if (key && state.promptPresets?.[key]) { els.pmText.value = state.promptPresets[key]; els.pmMode.value = 'replace'; state.promptMasked = false; applyPromptMask(); } });
+    els.pmToggleMask?.addEventListener('click', () => { state.promptMasked = !state.promptMasked; applyPromptMask(); });
+    els.pmClear?.addEventListener('click', clearPromptPanel);
     els.exportChat?.addEventListener('click', exportCurrentConversation);
     els.importChat?.addEventListener('click', importConversation);
     els.convSearch?.addEventListener('input', () => { state.searchQuery = els.convSearch.value; renderSidebar(); });
@@ -1464,7 +1517,7 @@
   els.saveSettings.addEventListener('click', saveSettingsFromModal);
   els.testBtn.addEventListener('click', testConnectionFromModal);
   els.modal.addEventListener('click', (event) => { if (event.target === els.modal) closeSettings(); });
-  document.addEventListener('keydown', (event) => { if (event.key === 'Escape') { if (els.lightbox && !els.lightbox.classList.contains('hidden')) closeLightbox(); else if (!els.modal.classList.contains('hidden')) closeSettings(); } });
+  document.addEventListener('keydown', (event) => { if (event.key === 'Escape') { if (els.lightbox && !els.lightbox.classList.contains('hidden')) closeLightbox(); else if (els.promptModal && !els.promptModal.classList.contains('hidden')) closePromptPanel(); else if (!els.modal.classList.contains('hidden')) closeSettings(); } });
   els.modeSelect.addEventListener('change', async () => {
     if (state.current) state.current.modeId = els.modeSelect.value;
     els.modeBadge.textContent = modeName(els.modeSelect.value);

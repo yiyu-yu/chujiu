@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.4.0 — 2026-12-27
+
+- **提示词入口合并**：设置弹窗移除「自定义系统提示词」明文 textarea 和「自定义提示词用法」下拉；改为状态行（未配置 / 已配置（替换内置/追加到内置，safeStorage 加密））+「打开提示词面板」按钮。
+- 设置弹窗保存不再提交 `customSystemPrompt` / `promptOverrideMode`，不会覆盖提示词面板里的设置。
+- 所有查看/编辑/加载预设/追加替换/清空只在提示词面板里做，面板默认打码。
+- 测试：`npm test` 28/28 pass；便携 v0.4.0 exe 冒烟验证设置弹窗无明文输入框、状态显示、跳转提示词面板、保存设置不覆盖提示词。
+
+## 0.3.9 — 2026-12-27
+
+- **提示词面板隐私加固**：自定义提示词默认模糊打码（可点「显示/隐藏」切换）；面板增加醒目警告「不要粘贴 API Key、密码、Token 或私人信息」；新增「清空自定义提示词」按钮。
+- **自定义提示词加密存储**：`customSystemPrompt` 改为通过 Electron `safeStorage` 加密后写入 `secrets.json` 的 `customPrompt` 字段，`settings.json` 不再保存明文；旧版明文配置在启动时自动迁移；`clearApiKey` 不再连带删除自定义提示词。
+- 测试：`npm test` 保持 28 项；Store 测试新增自定义提示词加密落盘、读取解密、清 API Key 后提示词仍保留的断言。
+
+## 0.3.8 — 2026-12-27
+
+- **修复问答卡住**：`parseSSEStream` 收到 `finish_reason` 后立即结束并取消 reader，不再等待永不发送 `[DONE]`/永不关闭的 SSE 连接；主进程 `launchTurn` 增加兜底 watchdog（超时后中止并发送 error，释放 busy 状态）；停止按钮在 `activeRequest` 为空时用通配中止全部活跃请求。
+- **工具调用**：新增 `src/core/tools.cjs` 内置只读工具 `get_current_time` / `read_text_file` / `list_directory`；`openai-sse.cjs` 支持 `tools`、`tool_choice`、`tool_calls` 流式 delta 与 `role:'tool'` 消息；`chat.cjs` 支持最多 4 轮工具调用循环（工具结果回填后继续请求模型），`toolsEnabled` 设置可关闭工具。
+- **提示词面板**：顶栏新增「提示词」按钮；可加载内置预设（标准 / 强破甲 / 极限 / DeepSeek 专用）填入编辑框，选择「只用内置 / 追加 / 替换」后保存并立即生效。
+- 测试：`npm test` 增至 28 项（新增 `finish_reason` 无 `[DONE]` 结束测试、工具调用循环测试）。
+
 ## 0.3.7 — 2026-12-27
 
 - **文本/代码文件附件**：输入区新增「＋文件」，支持 txt/md/json/csv/log/js/ts/py 等文本与代码文件，最多 3 个、单个 ≤ 256 KB；可拖入；发送前显示文件 chip、可移除；消息保存为带 `attachment` 标记的 text part，请求时作为正文附件发送；撤回/编辑恢复文件附件。

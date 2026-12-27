@@ -17,6 +17,7 @@ contextBridge.exposeInMainWorld('chujiu', {
   exportConversation: (payload) => ipcRenderer.invoke('conversation:export', payload || {}),
   importConversation: () => ipcRenderer.invoke('conversation:import'),
   listModels: (patch) => ipcRenderer.invoke('settings:listModels', patch || {}),
+  listPrompts: () => ipcRenderer.invoke('prompts:list'),
   branchConversation: (payload) => ipcRenderer.invoke('conversation:branch', payload || {}),
   withdrawConversation: (payload) => ipcRenderer.invoke('conversation:withdraw', payload || {}),
   sendMessage: (payload) => ipcRenderer.invoke('chat:start', payload || {}),

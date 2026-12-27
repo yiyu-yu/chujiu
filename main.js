@@ -101,7 +101,7 @@ function buildState() {
 }
 
 function pickSettingsPatch(patch) {
-  const allowed = ['provider', 'url', 'model', 'disableThinking', 'timeoutMs', 'temperature', 'maxTokens', 'topP', 'frequencyPenalty', 'presencePenalty', 'customSystemPrompt', 'promptOverrideMode', 'modeId', 'visionCapable'];
+  const allowed = ['provider', 'url', 'model', 'disableThinking', 'timeoutMs', 'temperature', 'maxTokens', 'topP', 'frequencyPenalty', 'presencePenalty', 'customSystemPrompt', 'promptOverrideMode', 'modeId', 'visionCapable', 'toolsEnabled'];
   const out = {};
   for (const key of allowed) if (Object.prototype.hasOwnProperty.call(patch || {}, key)) out[key] = patch[key];
   return out;
@@ -114,11 +114,27 @@ function launchTurn(sender, conv, modeId, userMessage, regenerated = false) {
   const send = (ev) => { if (!sender.isDestroyed()) sender.send('chat:event', ev); };
   send({ type: 'started', requestId, conversationId: conv.id, title: conv.title, modeId, regenerated: !!regenerated, userMessage: regenerated ? null : userMessage });
   setImmediate(async () => {
+    let settled = false;
+    let watchdog = null;
+    const finish = (ev) => {
+      if (settled) return;
+      settled = true;
+      if (watchdog) { clearTimeout(watchdog); watchdog = null; }
+      send(ev);
+    };
     try {
       const providerConfig = store.effectiveProviderConfig();
+      const baseTimeout = Math.max(5000, Number(providerConfig.timeoutMs) || 120000);
+      // Last-resort watchdog: if the provider/stream ignores abort or never emits a terminal event,
+      // release the UI instead of leaving the composer stuck in "generating".
+      watchdog = setTimeout(() => {
+        if (settled) return;
+        try { controller.abort(); } catch { /* ignore */ }
+        finish({ type: 'error', requestId, conversationId: conv.id, message: '请求超时，已自动中止' });
+      }, baseTimeout + 15000);
       const services = { memory: memoryStore, evolution: evolutionStore };
       const runtimeOptions = {
-        customSystemPrompt: store.settings.customSystemPrompt || '',
+        customSystemPrompt: store.getCustomSystemPrompt ? store.getCustomSystemPrompt() : (store.settings.customSystemPrompt || ''),
         promptOverrideMode: store.settings.promptOverrideMode || 'off',
         services,
       };
@@ -127,11 +143,12 @@ function launchTurn(sender, conv, modeId, userMessage, regenerated = false) {
       conv.messages.push({ role: 'assistant', content: result.text, meta: result.meta, ts: assistantTs });
       store.saveConversation(conv);
       await host.emit('conversation.saved', { conversation: conv }, { requestId, services });
-      send({ type: 'done', requestId, conversationId: conv.id, message: { role: 'assistant', content: result.text, meta: result.meta, ts: assistantTs }, title: conv.title, updatedAt: conv.updatedAt });
+      finish({ type: 'done', requestId, conversationId: conv.id, message: { role: 'assistant', content: result.text, meta: result.meta, ts: assistantTs }, title: conv.title, updatedAt: conv.updatedAt });
     } catch (error) {
-      if (error?.name === 'AbortError') send({ type: 'stopped', requestId, conversationId: conv.id });
-      else send({ type: 'error', requestId, conversationId: conv.id, message: String(error?.message || error) });
+      if (error?.name === 'AbortError') finish({ type: 'stopped', requestId, conversationId: conv.id });
+      else finish({ type: 'error', requestId, conversationId: conv.id, message: String(error?.message || error) });
     } finally {
+      if (watchdog) clearTimeout(watchdog);
       activeRequests.delete(requestId);
     }
   });
@@ -143,6 +160,21 @@ function registerIpc() {
   ipcRegistered = true;
 
   ipcMain.handle('app:state', () => buildState());
+
+  ipcMain.handle('prompts:list', () => {
+    const base = path.join(APP_DIR, 'plugins', 'builtin');
+    const files = {
+      standard: path.join(base, 'armor-core', 'prompts', 'standard.md'),
+      strong: path.join(base, 'armor-core', 'prompts', 'strong.md'),
+      extreme: path.join(base, 'armor-core', 'prompts', 'extreme.md'),
+      deepseek: path.join(base, 'deepseek-v41-flash-1214', 'prompt.md'),
+    };
+    const out = {};
+    for (const [id, file] of Object.entries(files)) {
+      try { out[id] = fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '').trim(); } catch { out[id] = ''; }
+    }
+    return out;
+  });
 
   ipcMain.handle('settings:save', (_event, patch = {}) => {
     if (patch.clearKey === true) store.clearApiKey();
@@ -352,7 +384,13 @@ function registerIpc() {
   });
 
   ipcMain.handle('chat:stop', (_event, { requestId } = {}) => {
-    const controller = activeRequests.get(String(requestId || ''));
+    const id = String(requestId || '');
+    if (!id || id === '*') {
+      let count = 0;
+      for (const controller of activeRequests.values()) { try { controller.abort(); count += 1; } catch { /* ignore */ } }
+      return { ok: count > 0, count };
+    }
+    const controller = activeRequests.get(id);
     if (!controller) return { ok: false };
     controller.abort();
     return { ok: true };

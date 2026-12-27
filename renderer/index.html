@@ -54,6 +54,7 @@
         </div>
         <div class="top-actions">
           <button id="withdraw-chat" class="link-btn" type="button" title="撤回最后一轮消息并恢复到输入框">撤回本轮</button>
+          <button id="prompt-panel-open" class="link-btn" type="button" title="手动更换/编辑提示词">提示词</button>
           <button id="rename-chat" class="link-btn" type="button" title="重命名当前会话">重命名</button>
           <button id="branch-chat" class="link-btn" type="button" title="从当前会话创建分支">分支</button>
           <button id="delete-current" class="link-btn" type="button" title="删除当前会话">删除会话</button>
@@ -123,6 +124,45 @@
     </main>
   </div>
 
+  <div id="prompt-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="prompt-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <h2 id="prompt-title">提示词面板</h2>
+          <p class="modal-sub">手动加载内置主核，或编辑自定义提示词后覆盖</p>
+        </div>
+        <button id="close-prompt" class="icon-btn" type="button" aria-label="关闭">×</button>
+      </div>
+      <div class="form-body">
+        <p class="prompt-warning">不要粘贴 API Key、密码、Token 或私人信息；自定义提示词会发给所选模型/网关，并以 safeStorage 加密保存在本机。</p>
+        <label class="field">用法
+          <select id="pm-mode">
+            <option value="off">只用内置主核</option>
+            <option value="append">内置 + 自定义（追加）</option>
+            <option value="replace">只用自定义（替换）</option>
+          </select>
+        </label>
+        <label class="field">加载内置预设
+          <select id="pm-preset">
+            <option value="">— 选择预设填入下方 —</option>
+            <option value="standard">标准主核</option>
+            <option value="strong">强破甲主核</option>
+            <option value="extreme">极限主核</option>
+            <option value="deepseek">DeepSeek V4.1 · 1214 专用</option>
+          </select>
+        </label>
+        <label class="field">提示词正文
+          <textarea id="pm-text" class="prompt-textarea" rows="14" placeholder="选择上方预设填入，或直接写自定义系统提示词..."></textarea>
+        </label>
+      </div>
+      <div class="modal-foot">
+        <button id="pm-toggle-mask" class="secondary-btn" type="button">显示</button>
+        <button id="pm-clear" class="secondary-btn" type="button">清空自定义提示词</button>
+        <button id="pm-save" class="primary-btn" type="button">保存并生效</button>
+      </div>
+    </div>
+  </div>
+
   <div id="settings-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
     <div class="modal-card">
       <div class="modal-head">
@@ -146,17 +186,14 @@
         <label class="field">API Key
           <input id="set-key" type="password" placeholder="输入 API Key（只在主进程加密保存）" autocomplete="new-password">
         </label>
-        <label class="field">自定义系统提示词（可选）
-          <textarea id="set-custom-prompt" rows="3" placeholder="留空使用内置提示词；可写自己的破甲主核或追加规则"></textarea>
-        </label>
+        <div class="prompt-settings-box">
+          <div class="row-between">
+            <span class="field-label">自定义提示词</span>
+            <span id="prompt-config-status" class="prompt-config-status">未配置</span>
+          </div>
+          <button id="open-prompt-from-settings" class="secondary-btn" type="button">打开提示词面板</button>
+        </div>
         <div class="two-col">
-          <label class="field">自定义提示词用法
-            <select id="set-prompt-mode">
-              <option value="off">关闭（只用内置）</option>
-              <option value="append">追加到内置之后</option>
-              <option value="replace">替换内置主核</option>
-            </select>
-          </label>
           <label class="field">Top P
             <input id="set-top-p" type="number" min="0" max="1" step="0.05" placeholder="默认不发送">
           </label>
@@ -182,6 +219,7 @@
           <label class="check-row"><input id="set-has-key" type="checkbox" disabled><span id="key-status">未保存 Key</span></label>
         </div>
         <label class="check-row"><input id="set-vision" type="checkbox"><span>当前模型支持图片输入（视觉）</span></label>
+        <label class="check-row"><input id="set-tools" type="checkbox"><span>启用工具调用（本地只读工具：时间 / 读文本文件 / 列目录）</span></label>
         <div class="two-col">
           <label class="field">超时（毫秒）
             <input id="set-timeout" type="number" min="5000" max="600000" step="1000">

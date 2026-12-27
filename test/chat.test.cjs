@@ -231,3 +231,25 @@ test('armor-anchor carries output self-check and continuity rules', async () => 
     assert.match(calls[0].system, /不缩水/);
   } finally { await fs.promises.rm(userDir, { recursive: true, force: true }); }
 });
+
+test('tool calling: executes built-in tool, feeds result back and returns final answer', async () => {
+  const { host, userDir } = await makeHost();
+  try {
+    const calls = installFakeProvider(host, [
+      [{ type: 'tool_call_delta', index: 0, id: 'call_1', name: 'get_current_time', arguments: '{}' }, { type: 'finish', reason: 'tool_calls' }],
+      [{ type: 'text', text: '现在是工具返回的时间。' }, { type: 'finish', reason: 'stop' }],
+    ]);
+    const events = [];
+    const result = await runChat({ host, providerConfig: config(), conversation: { id: 'tool1', messages: [{ role: 'user', content: '现在几点？' }] }, modeId: 'strong', emit: (e) => events.push(e), requestId: 'tool1' });
+    assert.equal(calls.length, 2);
+    assert.equal(calls[0].tools.some((t) => t.function.name === 'get_current_time'), true);
+    const assistantTool = calls[1].messages.find((m) => m.role === 'assistant' && Array.isArray(m.tool_calls));
+    assert.equal(assistantTool.tool_calls[0].function.name, 'get_current_time');
+    const toolResult = calls[1].messages.find((m) => m.role === 'tool');
+    assert.equal(toolResult.tool_call_id, 'call_1');
+    assert.match(toolResult.content, /"iso"/);
+    assert.equal(result.text, '现在是工具返回的时间。');
+    assert.equal(result.meta.toolRounds, 1);
+    assert.equal(events.some((e) => e.type === 'tool' && e.status === 'done'), true);
+  } finally { await fs.promises.rm(userDir, { recursive: true, force: true }); }
+});

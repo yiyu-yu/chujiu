@@ -55,6 +55,18 @@ function eventFromJSON(obj) {
   if (typeof reasoning === 'string' && reasoning) events.push({ type: 'reasoning', text: reasoning });
   const text = contentText(delta.content);
   if (text) events.push({ type: 'text', text });
+  if (Array.isArray(delta.tool_calls)) {
+    for (const call of delta.tool_calls) {
+      if (!call || typeof call !== 'object') continue;
+      events.push({
+        type: 'tool_call_delta',
+        index: Number.isInteger(call.index) ? call.index : 0,
+        id: typeof call.id === 'string' ? call.id : '',
+        name: typeof call.function?.name === 'string' ? call.function.name : '',
+        arguments: typeof call.function?.arguments === 'string' ? call.function.arguments : '',
+      });
+    }
+  }
   return { events, finishReason: choice.finish_reason ? String(choice.finish_reason) : '' };
 }
 
@@ -77,9 +89,11 @@ async function* parseSSEStream(body) {
     if (parsed.finishReason) finishReason = parsed.finishReason;
     return parsed.events;
   };
+  let readerDone = false;
   try {
     while (!sawDone) {
       const { done, value } = await reader.read();
+      if (done) readerDone = true;
       if (value) buffer += decoder.decode(value, { stream: true });
       const lines = buffer.split('\n');
       buffer = lines.pop() ?? '';
@@ -87,6 +101,9 @@ async function* parseSSEStream(body) {
         for (const event of handle(line)) yield event;
         if (sawDone) break;
       }
+      // Some gateways send finish_reason but never send [DONE] and keep the socket open.
+      // Stop consuming once the choice is finished so the turn cannot hang after the answer.
+      if (finishReason) break;
       if (done) break;
     }
     buffer += decoder.decode();
@@ -95,6 +112,7 @@ async function* parseSSEStream(body) {
     }
     yield { type: 'finish', reason: finishReason || 'stop' };
   } finally {
+    if (!readerDone) { try { await reader.cancel(); } catch { /* ignore */ } }
     try { reader.releaseLock(); } catch { /* ignore */ }
   }
 }
@@ -119,11 +137,22 @@ async function* streamOpenAI(opts) {
   const outMessages = [];
   if (system && String(system).trim()) outMessages.push({ role: 'system', content: String(system) });
   for (const message of Array.isArray(messages) ? messages : []) {
-    if (!message || (message.role !== 'user' && message.role !== 'assistant')) continue;
+    if (!message) continue;
+    if (message.role === 'tool') {
+      outMessages.push({ role: 'tool', tool_call_id: String(message.tool_call_id || ''), content: contentText(message.content) });
+      continue;
+    }
+    if (message.role !== 'user' && message.role !== 'assistant') continue;
     const content = normalizeMessageContent(message.content);
-    if (typeof content === 'string' ? content : content.length) outMessages.push({ role: message.role, content });
+    const item = { role: message.role, content };
+    if (Array.isArray(message.tool_calls) && message.tool_calls.length) item.tool_calls = message.tool_calls;
+    if ((typeof content === 'string' ? content : content.length) || item.tool_calls) outMessages.push(item);
   }
   const body = { model, messages: outMessages, stream: true };
+  if (Array.isArray(opts.tools) && opts.tools.length) {
+    body.tools = opts.tools;
+    body.tool_choice = opts.tool_choice || 'auto';
+  }
   if (params.disableThinking === true) body.thinking = { type: 'disabled' };
   if (Number.isFinite(Number(params.maxTokens)) && Number(params.maxTokens) > 0) body.max_tokens = Number(params.maxTokens);
   if (Number.isFinite(Number(params.temperature)) && params.temperature !== null && params.temperature !== '') body.temperature = Number(params.temperature);
@@ -169,6 +198,12 @@ async function* streamOpenAI(opts) {
     if (typeof reasoning === 'string' && reasoning) yield { type: 'reasoning', text: reasoning };
     const text = contentText(message.content);
     if (text) yield { type: 'text', text };
+    if (Array.isArray(message.tool_calls)) {
+      for (const call of message.tool_calls) {
+        if (!call) continue;
+        yield { type: 'tool_call', id: String(call.id || ''), name: String(call.function?.name || ''), arguments: String(call.function?.arguments || '') };
+      }
+    }
     if (json?.usage && typeof json.usage === 'object') yield { type: 'usage', usage: json.usage };
     yield { type: 'finish', reason: choice?.finish_reason ? String(choice.finish_reason) : 'stop' };
     return;

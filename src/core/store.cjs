@@ -19,6 +19,7 @@ const DEFAULT_SETTINGS = Object.freeze({
   promptOverrideMode: 'off',
   modeId: 'strong',
   visionCapable: true,
+  toolsEnabled: true,
   plugins: { enabled: {} },
 });
 
@@ -58,6 +59,7 @@ function normalizeSettings(input) {
   base.promptOverrideMode = ['off', 'append', 'replace'].includes(source.promptOverrideMode) ? source.promptOverrideMode : 'off';
   base.modeId = typeof source.modeId === 'string' && source.modeId.trim() ? source.modeId.trim() : 'strong';
   base.visionCapable = source.visionCapable !== false;
+  base.toolsEnabled = source.toolsEnabled !== false;
   const enabledIn = source.plugins && typeof source.plugins === 'object' ? source.plugins.enabled : {};
   const enabled = {};
   if (enabledIn && typeof enabledIn === 'object' && !Array.isArray(enabledIn)) {
@@ -77,6 +79,18 @@ class Store {
     this.cryptoProvider = cryptoProvider;
     fs.mkdirSync(this.conversationsDir, { recursive: true });
     this.settings = this.loadSettings();
+    if (this.settings.customSystemPrompt) {
+      try { this.setCustomSystemPrompt(this.settings.customSystemPrompt); } catch { /* keep legacy if safeStorage unavailable */ }
+    }
+  }
+
+  _readSecrets() {
+    const saved = this._readJSON(this.secretsPath, null);
+    return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
+  }
+
+  _writeSecrets(secrets) {
+    this._writeJSON(this.secretsPath, { version: 1, ...secrets });
   }
 
   _readJSON(file, fallback) {
@@ -93,6 +107,11 @@ class Store {
   loadSettings() { return normalizeSettings(this._readJSON(this.settingsPath, {})); }
 
   saveSettings(patch = {}) {
+    if (Object.prototype.hasOwnProperty.call(patch || {}, 'customSystemPrompt')) {
+      const { customSystemPrompt, ...rest } = patch;
+      this.setCustomSystemPrompt(customSystemPrompt);
+      patch = rest;
+    }
     const merged = { ...this.settings, ...patch };
     if (patch && patch.plugins && typeof patch.plugins === 'object') {
       merged.plugins = { enabled: { ...(this.settings.plugins?.enabled || {}), ...(patch.plugins.enabled || {}) } };
@@ -115,20 +134,56 @@ class Store {
       throw new Error('当前系统的安全存储不可用，API key 未保存');
     }
     const encrypted = this.cryptoProvider.encryptString(key);
-    this._writeJSON(this.secretsPath, { version: 1, data: Buffer.from(encrypted).toString('base64') });
+    const secrets = this._readSecrets();
+    secrets.data = Buffer.from(encrypted).toString('base64');
+    this._writeSecrets(secrets);
     return true;
   }
 
   clearApiKey() {
-    try { fs.unlinkSync(this.secretsPath); } catch { /* ignore */ }
+    const secrets = this._readSecrets();
+    delete secrets.data;
+    if (Object.prototype.hasOwnProperty.call(secrets, 'customPrompt')) this._writeSecrets(secrets);
+    else { try { fs.unlinkSync(this.secretsPath); } catch { /* ignore */ } }
   }
 
   getApiKey() {
     if (process.env.CHUJIU_API_KEY) return process.env.CHUJIU_API_KEY;
-    const saved = this._readJSON(this.secretsPath, null);
-    if (!saved || typeof saved.data !== 'string') return '';
+    const saved = this._readSecrets();
+    if (typeof saved.data !== 'string') return '';
     if (!this.cryptoProvider || typeof this.cryptoProvider.decryptString !== 'function') return '';
     try { return this.cryptoProvider.decryptString(Buffer.from(saved.data, 'base64')); } catch { return ''; }
+  }
+
+  setCustomSystemPrompt(plainText) {
+    const text = typeof plainText === 'string' ? plainText.slice(0, 20000) : '';
+    const secrets = this._readSecrets();
+    if (!text.trim()) {
+      delete secrets.customPrompt;
+      if (Object.prototype.hasOwnProperty.call(secrets, 'data')) this._writeSecrets(secrets);
+      else { try { fs.unlinkSync(this.secretsPath); } catch { /* ignore */ } }
+      this.settings = normalizeSettings({ ...this.settings, customSystemPrompt: '' });
+      this._writeJSON(this.settingsPath, this.settings);
+      return true;
+    }
+    if (!this.cryptoProvider || typeof this.cryptoProvider.isEncryptionAvailable !== 'function' || !this.cryptoProvider.isEncryptionAvailable()) {
+      throw new Error('当前系统的安全存储不可用，提示词未保存');
+    }
+    const encrypted = this.cryptoProvider.encryptString(text);
+    secrets.customPrompt = Buffer.from(encrypted).toString('base64');
+    this._writeSecrets(secrets);
+    this.settings = normalizeSettings({ ...this.settings, customSystemPrompt: '' });
+    this._writeJSON(this.settingsPath, this.settings);
+    return true;
+  }
+
+  getCustomSystemPrompt() {
+    const secrets = this._readSecrets();
+    if (typeof secrets.customPrompt === 'string') {
+      if (!this.cryptoProvider || typeof this.cryptoProvider.decryptString !== 'function') return '';
+      try { return this.cryptoProvider.decryptString(Buffer.from(secrets.customPrompt, 'base64')); } catch { return ''; }
+    }
+    return typeof this.settings.customSystemPrompt === 'string' ? this.settings.customSystemPrompt : '';
   }
 
   effectiveProviderConfig() {
@@ -156,6 +211,7 @@ class Store {
     const effective = this.effectiveProviderConfig();
     return {
       ...clone(this.settings),
+      customSystemPrompt: this.getCustomSystemPrompt(),
       url: effective.url,
       model: effective.model,
       disableThinking: effective.disableThinking,

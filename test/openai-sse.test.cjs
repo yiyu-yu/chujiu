@@ -117,3 +117,18 @@ test('streamOpenAI: retries transient network errors and 5xx before succeeding',
   assert.equal(calls, 3);
   assert.equal(events.filter((e) => e.type === 'text').map((e) => e.text).join(''), 'OK');
 });
+
+
+test('parseSSEStream: finishes on finish_reason even without [DONE] or EOF', async () => {
+  const encoder = new TextEncoder();
+  const body = new ReadableStream({
+    start(controller) {
+      controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\n'));
+      // Deliberately never close: a gateway that keeps the socket open after finish_reason.
+    },
+  });
+  const events = [];
+  for await (const event of parseSSEStream(body)) events.push(event);
+  assert.equal(events.filter((e) => e.type === 'text').map((e) => e.text).join(''), 'ok');
+  assert.equal(events.at(-1).type, 'finish');
+});

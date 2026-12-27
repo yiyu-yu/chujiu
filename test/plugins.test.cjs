@@ -82,6 +82,15 @@ test('Store: publicSettings hides key and safeStorage adapter encrypts', () => {
     assert.equal(JSON.stringify(pub).includes('sk-super-secret'), false);
     assert.equal(store.effectiveProviderConfig().apiKey, 'sk-super-secret');
     assert.equal(fs.readFileSync(path.join(dir, 'secrets.json'), 'utf8').includes('sk-super-secret'), false);
+    store.setCustomSystemPrompt('PRIVATE_PROMPT_123');
+    assert.equal(store.getCustomSystemPrompt(), 'PRIVATE_PROMPT_123');
+    assert.equal(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8').includes('PRIVATE_PROMPT_123'), false);
+    assert.equal(fs.readFileSync(path.join(dir, 'secrets.json'), 'utf8').includes('PRIVATE_PROMPT_123'), false);
+    assert.equal(store.publicSettings().customSystemPrompt, 'PRIVATE_PROMPT_123');
+    store.setApiKey('sk-second-secret');
+    assert.equal(store.getApiKey(), 'sk-second-secret');
+    store.clearApiKey();
+    assert.equal(store.getCustomSystemPrompt(), 'PRIVATE_PROMPT_123');
     const conv = store.newConversation('strong');
     conv.messages.push({ role: 'user', content: 'hi' });
     store.saveConversation(conv);
